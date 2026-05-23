@@ -1,0 +1,854 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>国际站标签生成工具</title>
+<script src="https://cdn.jsdelivr.net/npm/jsbarcode@3.11.6/dist/JsBarcode.all.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<style>
+*,*::before,*::after{margin:0;padding:0;box-sizing:border-box}
+body{
+  font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","Microsoft YaHei",sans-serif;
+  background:#f0fdf4;color:#1a1a2e;min-height:100vh;padding:24px;
+}
+.container{max-width:1160px;margin:0 auto}
+
+/* ── Header ── */
+.header{
+  display:flex;align-items:center;gap:16px;flex-wrap:wrap;margin-bottom:20px;
+  background:#fff;border-radius:12px;padding:16px 24px;box-shadow:0 2px 8px rgba(0,0,0,.06);
+}
+.header h1{font-size:20px;font-weight:700;color:#131921}
+.header .ver{font-size:11px;color:#fff;background:#16a34a;padding:2px 10px;border-radius:10px;font-weight:600}
+
+
+/* ── Layout ── */
+.main-layout{display:grid;grid-template-columns:1fr 360px;gap:20px;align-items:start}
+@media(max-width:900px){.main-layout{grid-template-columns:1fr}}
+
+/* ── Card ── */
+.card{background:#fff;border-radius:12px;box-shadow:0 2px 8px rgba(0,0,0,.06);padding:20px;margin-bottom:16px}
+.card-label{font-size:11px;font-weight:600;color:#64748b;text-transform:uppercase;letter-spacing:.5px;margin-bottom:14px;padding-bottom:8px;border-bottom:1px solid #eaeded}
+
+/* ── Tabs ── */
+.tab-group{display:flex;background:#f1f5f9;border-radius:8px;padding:3px;margin-bottom:18px;width:fit-content}
+.tab-btn{padding:7px 22px;border:none;background:transparent;border-radius:6px;font-size:13px;font-weight:500;cursor:pointer;transition:all .2s;color:#64748b}
+.tab-btn.on{background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.1);color:#16a34a}
+
+/* ── Form ── */
+.form-group{margin-bottom:14px}
+.form-group label{display:block;font-size:11px;font-weight:600;color:#64748b;margin-bottom:4px;text-transform:uppercase;letter-spacing:.3px}
+.form-group label .unit{font-weight:400;text-transform:none;color:#94a3b8}
+.input-field{
+  width:100%;padding:9px 12px;border:1.5px solid #d1d5db;border-radius:7px;
+  font-size:13px;background:#fff;transition:all .15s;font-family:inherit;color:#1f2937;
+}
+.input-field:focus{outline:none;border-color:#22c55e;box-shadow:0 0 0 3px rgba(34,197,94,.1)}
+textarea.input-field{resize:vertical;min-height:60px;font-family:Consolas,Monaco,monospace;font-size:12px}
+.range-row{display:flex;align-items:center;gap:10px}
+.range-row input[type=range]{flex:1;accent-color:#22c55e}
+.range-row input[type=number]{width:68px;text-align:center}
+
+/* ── Buttons ── */
+.btn-group{display:flex;gap:8px;flex-wrap:wrap;margin-top:16px}
+.btn{
+  display:inline-flex;align-items:center;gap:5px;padding:9px 18px;border:1.5px solid #d1d5db;
+  border-radius:8px;font-size:13px;font-weight:600;cursor:pointer;transition:all .15s;
+  background:#fff;color:#374151;white-space:nowrap;
+}
+.btn:hover{background:#f9fafb;border-color:#9ca3af}
+.btn:active{transform:scale(.97)}
+.btn-print{background:#16a34a;color:#fff;border-color:#16a34a}
+.btn-print:hover{background:#15803d;border-color:#15803d}
+.btn-ddl{color:#7c3aed;border-color:#ddd6fe}
+.btn-ddl:hover{background:#f5f3ff;border-color:#c4b5fd}
+
+/* ── Preview ── */
+.preview-panel{position:sticky;top:24px}
+.preview-card{background:#fff;border-radius:12px;box-shadow:0 2px 8px rgba(0,0,0,.06);padding:20px;text-align:center}
+.preview-info{display:flex;justify-content:space-between;font-size:11px;color:#64748b;margin-bottom:14px;padding-bottom:8px;border-bottom:1px solid #eaeded}
+.preview-stage{
+  display:flex;justify-content:center;align-items:center;min-height:200px;
+  background:#f8fafc;border:1px dashed #d1d5db;border-radius:8px;padding:20px;
+}
+.label-item{
+  width:60mm;height:40mm;background:#fff;overflow:hidden;position:relative;
+  box-shadow:0 3px 14px rgba(0,0,0,.12);
+}
+.label-inner{
+  padding:5mm;height:100%;display:flex;flex-direction:column;
+  justify-content:center;align-items:center;
+  /* padding-top adjusted by offset */
+}
+.label-barcode-wrap{
+  flex:0 0 auto;height:auto;min-height:10mm;max-height:14mm;
+  width:auto;  /* natural width — if overflow, label clips it as visual feedback */
+  display:flex;align-items:center;justify-content:center;
+  overflow:hidden;
+}
+.label-barcode-wrap img{display:block;width:auto;max-height:14mm;height:auto;image-rendering:pixelated}
+.label-fnsku{
+  flex:0 0 auto;
+  text-align:center;letter-spacing:.5pt;line-height:1.2;color:#111;
+  width:100%;
+  word-break:break-all;overflow-wrap:break-word;
+}
+.label-set{
+  flex:0 0 auto;max-height:8mm;width:100%;
+  text-align:center;line-height:1.25;color:#333;overflow:hidden;
+  word-break:break-all;overflow-wrap:break-word;
+}
+
+.label-size-badge{font-size:10px;color:#94a3b8;margin-top:10px}
+.nav-row{display:flex;align-items:center;justify-content:center;gap:10px;margin-top:10px}
+.nav-row button{font-size:11px;padding:5px 14px}
+
+.hidden{display:none!important}
+
+/* ── Batch table ── */
+.batch-cell-input{width:100%;border:1px solid #e5e7eb;border-radius:4px;padding:5px 8px;font-size:12px;font-family:inherit;background:#fff}
+.batch-cell-input:focus{outline:none;border-color:#22c55e;box-shadow:0 0 0 2px rgba(34,197,94,.08)}
+.batch-del-btn{background:none;border:none;color:#ef4444;cursor:pointer;font-size:16px;padding:2px 6px;border-radius:4px;line-height:1}
+.batch-del-btn:hover{background:#fef2f2}
+
+/* ── Print ── */
+@media print{
+  body *{visibility:hidden}
+  #printArea,#printArea *{visibility:visible}
+  #printArea{position:absolute;left:0;top:0;width:100%;margin:0;padding:0}
+  #printArea .label-item{page-break-after:always;margin:0;box-shadow:none}
+  #printArea .label-item:last-child{page-break-after:avoid}
+  @page{size:60mm 40mm;margin:0}
+}
+</style>
+</head>
+<body>
+<div class="container">
+
+  <!-- Header -->
+  <div class="header">
+    <h1>国际站标签生成工具</h1>
+    <span class="ver">DLabel DDL</span>
+  </div>
+
+  <div class="main-layout">
+    <!-- ═══ LEFT PANEL ═══ -->
+    <div>
+      <!-- Toggle Card -->
+      <div class="card">
+        <div class="card-label">模式切换</div>
+        <div class="tab-group" id="tabGroup">
+          <button class="tab-btn on" data-mode="single">📋 单个标签</button>
+          <button class="tab-btn" data-mode="batch">📚 批量生成</button>
+        </div>
+
+        <!-- Single mode -->
+        <div id="formSingle">
+          <div class="form-group">
+            <label>FNSKU / 条码</label>
+            <input class="input-field" id="sFnsku" placeholder="例如 X0012345678" value="X0012345678">
+          </div>
+          <div class="form-group">
+            <label>套装内容</label>
+            <textarea class="input-field" id="sSetContent" rows="2" placeholder="例如: Charging Case × 1, Earbuds × 2, USB Cable × 1">Charging Case × 1, Earbuds × 2, USB Cable × 1</textarea>
+          </div>
+          <div class="form-group">
+            <label>基础字号 <span class="unit">pt</span></label>
+            <div class="range-row">
+              <input type="range" id="sFontSizeR" min="5" max="14" step="0.5" value="9">
+              <input type="number" class="input-field" id="sFontSizeN" value="9" step="0.5" min="5" max="14">
+            </div>
+          </div>
+          <div class="form-group">
+            <label>条码密度 <span class="unit">mm</span></label>
+            <select class="input-field" id="sDensity">
+              <option value="0.13">0.13</option><option value="0.25">0.25</option>
+              <option value="0.25" selected>0.38</option><option value="0.50">0.50</option>
+              <option value="0.63">0.63</option><option value="0.75">0.75</option>
+              <option value="0.88">0.88</option><option value="1.00">1.00</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label>码值类型</label>
+            <select class="input-field" id="sBarcodeType">
+              <option value="CODE128" selected>Code128</option><option value="CODE128A">Code128A</option>
+              <option value="CODE128B">Code128B</option><option value="CODE128C">Code128C</option>
+              <option value="EAN128">GS1/EAN-128</option><option value="CODE39">Code39</option>
+              <option value="CODE93">Code93</option>
+              <option value="EAN13">Ean-13</option><option value="EAN13+2">Ean-13+2</option><option value="EAN13+5">Ean-13+5</option>
+              <option value="EAN8">Ean-8</option><option value="EAN8+2">Ean-8+2</option><option value="EAN8+5">Ean-8+5</option>
+              <option value="UPCE">Upc-E</option><option value="UPCE+2">Upc-E+2</option><option value="UPCE+5">Upc-E+5</option>
+              <option value="UPCA">Upc-A</option><option value="UPCA+2">Upc-A+2</option><option value="UPCA+5">Upc-A+5</option>
+              <option value="ITF14">ITF14</option><option value="ITF">Interleaved 2 of 5</option>
+              <option value="codabar">CodaBar</option><option value="CODE25">Code25</option>
+              <option value="GS1RSS">GS1 RSS</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label>条码下方字体</label>
+            <select class="input-field" id="sFnskuFont">
+              <option value="'OCR-B','OCRB',monospace" selected>OCR-B (Optical Character Recognition)</option>
+              <option value="'Consolas','Monaco',monospace">Consolas</option>
+              <option value="'Courier New',monospace">Courier New</option>
+              <option value="Arial,sans-serif">Arial</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label>内容字体</label>
+            <select class="input-field" id="sContentFont">
+              <option value="Arial,'Helvetica',sans-serif" selected>Arial</option>
+              <option value="'OCR-B','OCRB',monospace">OCR-B (Optical Character Recognition)</option>
+              <option value="'Consolas','Monaco',monospace">Consolas</option>
+              <option value="'Microsoft YaHei','SimHei',sans-serif">微软雅黑</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label>整体下移 <span class="unit">mm</span></label>
+            <div class="range-row">
+              <input type="range" id="sOffsetR" min="0" max="8" step="0.1" value="0">
+              <input type="number" class="input-field" id="sOffsetN" value="0" step="0.1" min="0" max="8">
+            </div>
+          </div>
+        </div>
+
+        <!-- Batch mode -->
+        <div id="formBatch" class="hidden">
+          <div class="form-group">
+            <label>批量数据 <span class="unit">（格式：条码 + 套装内容）</span></label>
+            <textarea class="input-field" id="bData" rows="4" placeholder="A-1 MAIN BRUSH + 1 pc x Detachable Main Brush For Xiaomi 1C&#10;A-3 HEPA FILTER + 1 pair x hepa filter for Xiaomi 1C&#10;X0012345678 + Charging Case x1, Earbuds x2"></textarea>
+            <div style="font-size:11px;color:#22c55e;margin-top:4px" id="batchCount">已输入 0 条数据</div>
+          </div>
+          <!-- Editable table -->
+          <div style="overflow-x:auto;margin-bottom:14px;" id="batchTableWrap">
+            <table style="width:100%;border-collapse:collapse;font-size:12px;" id="batchTable">
+              <thead>
+                <tr style="background:#f1f5f9;">
+                  <th style="padding:6px 8px;text-align:left;font-weight:600;color:#64748b;border-bottom:2px solid #d1d5db;">FNSKU / 条码</th>
+                  <th style="padding:6px 8px;text-align:left;font-weight:600;color:#64748b;border-bottom:2px solid #d1d5db;">套装内容</th>
+                  <th style="width:40px;padding:6px 8px;text-align:center;font-weight:600;color:#64748b;border-bottom:2px solid #d1d5db;"></th>
+                </tr>
+              </thead>
+              <tbody id="batchTbody"></tbody>
+            </table>
+          </div>
+          <div class="form-group">
+            <label>基础字号 <span class="unit">pt</span></label>
+            <div class="range-row">
+              <input type="range" id="bFontSizeR" min="5" max="14" step="0.5" value="9">
+              <input type="number" class="input-field" id="bFontSizeN" value="9" step="0.5" min="5" max="14">
+            </div>
+          </div>
+          <div class="form-group">
+            <label>条码密度 <span class="unit">mm</span></label>
+            <select class="input-field" id="bDensity">
+              <option value="0.13">0.13</option><option value="0.25">0.25</option>
+              <option value="0.25" selected>0.38</option><option value="0.50">0.50</option>
+              <option value="0.63">0.63</option><option value="0.75">0.75</option>
+              <option value="0.88">0.88</option><option value="1.00">1.00</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label>码值类型</label>
+            <select class="input-field" id="bBarcodeType">
+              <option value="CODE128" selected>Code128</option><option value="CODE128A">Code128A</option>
+              <option value="CODE128B">Code128B</option><option value="CODE128C">Code128C</option>
+              <option value="EAN128">GS1/EAN-128</option><option value="CODE39">Code39</option>
+              <option value="CODE93">Code93</option>
+              <option value="EAN13">Ean-13</option><option value="EAN13+2">Ean-13+2</option><option value="EAN13+5">Ean-13+5</option>
+              <option value="EAN8">Ean-8</option><option value="EAN8+2">Ean-8+2</option><option value="EAN8+5">Ean-8+5</option>
+              <option value="UPCE">Upc-E</option><option value="UPCE+2">Upc-E+2</option><option value="UPCE+5">Upc-E+5</option>
+              <option value="UPCA">Upc-A</option><option value="UPCA+2">Upc-A+2</option><option value="UPCA+5">Upc-A+5</option>
+              <option value="ITF14">ITF14</option><option value="ITF">Interleaved 2 of 5</option>
+              <option value="codabar">CodaBar</option><option value="CODE25">Code25</option>
+              <option value="GS1RSS">GS1 RSS</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label>条码下方字体</label>
+            <select class="input-field" id="bFnskuFont">
+              <option value="'OCR-B','OCRB',monospace" selected>OCR-B (Optical Character Recognition)</option>
+              <option value="'Consolas','Monaco',monospace">Consolas</option>
+              <option value="'Courier New',monospace">Courier New</option>
+              <option value="Arial,sans-serif">Arial</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label>内容字体</label>
+            <select class="input-field" id="bContentFont">
+              <option value="Arial,'Helvetica',sans-serif" selected>Arial</option>
+              <option value="'OCR-B','OCRB',monospace">OCR-B (Optical Character Recognition)</option>
+              <option value="'Consolas','Monaco',monospace">Consolas</option>
+              <option value="'Microsoft YaHei','SimHei',sans-serif">微软雅黑</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label>整体下移 <span class="unit">mm</span></label>
+            <div class="range-row">
+              <input type="range" id="bOffsetR" min="0" max="8" step="0.1" value="0">
+              <input type="number" class="input-field" id="bOffsetN" value="0" step="0.1" min="0" max="8">
+            </div>
+          </div>
+        </div>
+
+        <!-- Actions -->
+        <div class="btn-group">
+          <button class="btn btn-print" id="printBtn">🖨️ 打印标签</button>
+          <button class="btn btn-ddl" id="ddlBtn">📦 导出 DDL</button>
+          <button class="btn" id="resetBtn">🔄 恢复模板</button>
+          <button class="btn" id="restoreBtn" style="font-size:11px;">📂 导入 DDL</button>
+        </div>
+        <input type="file" id="fileInput" accept=".ddl,.json" style="display:none">
+      </div>
+    </div>
+
+    <!-- ═══ RIGHT PANEL ═══ -->
+    <div class="preview-panel">
+      <div class="preview-card">
+        <div class="preview-info">
+          <span>实时预览</span>
+          <span id="labelCount">1 张标签</span>
+        </div>
+        <div class="preview-stage" id="previewStage">
+          <div class="label-item" id="labelPreview">
+            <div class="label-inner" id="labelInner">
+              <div class="label-barcode-wrap" id="barcodeWrap"></div>
+              <div class="label-fnsku" id="fnskuText"></div>
+              <div class="label-set" id="setText"></div>
+            </div>
+          </div>
+        </div>
+        <div class="label-size-badge">60 × 40 mm</div>
+        <div class="nav-row">
+          <button class="btn" id="prevBtn" disabled>◀ 上一张</button>
+          <span id="pageIdx" style="font-size:12px;color:#64748b">1 / 1</span>
+          <button class="btn" id="nextBtn" disabled>下一张 ▶</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Hidden print container -->
+<div id="printArea"></div>
+
+<script>
+(function(){
+'use strict';
+
+// ═══════ STATE ═══════
+var S = {
+  mode: 'single',
+  single: { fnsku:'X0012345678', setContent:'Charging Case × 1, Earbuds × 2, USB Cable × 1', fontSize:9, offset:0, density:'0.25', barcodeType:'CODE128', fnskuFont:"'OCR-B','OCRB',monospace", contentFont:"Arial,'Helvetica',sans-serif" },
+  batch:  { rows:[], fontSize:9, offset:0, density:'0.25', barcodeType:'CODE128', fnskuFont:"'OCR-B','OCRB',monospace", contentFont:"Arial,'Helvetica',sans-serif" },
+  labelIndex: 0
+};
+
+// ═══════ DOM REFS ═══════
+function $(id){return document.getElementById(id);}
+var tabGroup = $('tabGroup'),
+    formS = $('formSingle'), formB = $('formBatch');
+
+// Single fields
+var sFnsku=$('sFnsku'), sSet=$('sSetContent'),
+    sFontR=$('sFontSizeR'), sFontN=$('sFontSizeN'), sDensity=$('sDensity'), sBarcodeType=$('sBarcodeType'), sFnskuFont=$('sFnskuFont'), sContentFont=$('sContentFont'),
+    sOffR=$('sOffsetR'), sOffN=$('sOffsetN');
+
+// Batch fields
+var bData=$('bData'), batchTbody=$('batchTbody'),
+    bFontR=$('bFontSizeR'), bFontN=$('bFontSizeN'), bDensity=$('bDensity'), bBarcodeType=$('bBarcodeType'), bFnskuFont=$('bFnskuFont'), bContentFont=$('bContentFont'),
+    bOffR=$('bOffsetR'), bOffN=$('bOffsetN');
+
+// Preview
+var labelPreview=$('labelPreview'), labelInner=$('labelInner'),
+    barcodeWrap=$('barcodeWrap'), fnskuText=$('fnskuText'), setText=$('setText'),
+    labelCount=$('labelCount'), pageIdx=$('pageIdx'),
+    prevBtn=$('prevBtn'), nextBtn=$('nextBtn');
+
+// Buttons
+var printBtn=$('printBtn'), ddlBtn=$('ddlBtn'),
+    resetBtn=$('resetBtn'), restoreBtn=$('restoreBtn'), fileInput=$('fileInput');
+
+var printArea=$('printArea');
+var batchCount=$('batchCount');
+
+// ═══════ HELPERS ═══════
+function escapeHtml(s){
+  var d=document.createElement('div');d.textContent=s;return d.innerHTML;
+}
+
+// ═══════ BARCODE (renders to <img> via JsBarcode → data URL) ═══════
+function renderBarcode(barcodeWrapEl, fnsku, density, barcodeType){
+  if(!barcodeWrapEl) return;
+  barcodeWrapEl.innerHTML = '';
+  if(!fnsku||!fnsku.trim()){
+    var empty=document.createElement('div');
+    empty.style.cssText='font-size:7px;color:#ccc;padding:2px;text-align:center';
+    empty.textContent='[无条码]';
+    barcodeWrapEl.appendChild(empty);
+    return;
+  }
+  // Unsupported by JsBarcode — show error
+  var unsupported={CODE93:1,CODE25:1,GS1RSS:1,UPCE:1,'UPCE+2':1,'UPCE+5':1};
+  if(unsupported[barcodeType]){
+    var err=document.createElement('div');
+    err.style.cssText='font-size:7px;color:#c00;padding:2px;text-align:center;line-height:1.2';
+    err.textContent='[不支持] '+barcodeType;
+    barcodeWrapEl.appendChild(err);
+    return;
+  }
+  // Normalize supplement variants to base JsBarcode format
+  var baseType=barcodeType.replace(/\+[25]$/,'');
+  // CODE128 auto → use CODE128B to match DLabel's all-B encoding width
+  if(baseType==='CODE128') baseType='CODE128B';
+  var img = document.createElement('img');
+  img.style.cssText = 'display:block;height:auto;image-rendering:pixelated';
+  var dens=parseFloat(density)||0.25;
+  var barW=Math.round(dens*96/25.4*100)/100;
+  try{
+    JsBarcode(img, fnsku.trim(), {
+      format:baseType,width:barW,height:45,displayValue:false,
+      margin:0,background:'#ffffff',lineColor:'#000000'
+    });
+  }catch(e){
+    console.warn('Barcode err:',fnsku,e);
+    img.alt='[条码错误] '+fnsku;
+    img.style.cssText='font-size:7px;color:#c00;text-align:center;padding:4px';
+  }
+  barcodeWrapEl.appendChild(img);
+}
+
+// ═══════ LABEL FACTORY ═══════
+function makeLabel(fnsku, setContent, fontSize, offset, fnskuFont, contentFont){
+  var d=document.createElement('div');d.className='label-item';
+
+  var inner=document.createElement('div');inner.className='label-inner';
+  inner.style.paddingTop = (5 + offset) + 'mm';
+
+  var bw=document.createElement('div');bw.className='label-barcode-wrap';
+  inner.appendChild(bw);
+
+  var ft=document.createElement('div');ft.className='label-fnsku';
+  ft.textContent=fnsku||'—';
+  ft.style.fontSize = (fontSize - 1.5) + 'pt';
+  ft.style.fontFamily = fnskuFont || "'OCR-B','OCRB',monospace";
+  inner.appendChild(ft);
+
+  if(setContent){
+    var sc=document.createElement('div');sc.className='label-set';
+    sc.textContent=setContent;
+    sc.style.fontSize = fontSize + 'pt';
+    sc.style.fontFamily = contentFont || "Arial,'Helvetica',sans-serif";
+    inner.appendChild(sc);
+  }
+
+  d.appendChild(inner);
+  d._barcodeWrap = bw;
+  return d;
+}
+
+// ═══════ DYNAMIC FONT SCALING ═══════
+function applyAdaptiveScaling(labelEl, baseFontSize){
+  var setEl = labelEl.querySelector('.label-set');
+  if(!setEl||!setEl.textContent) return;
+
+  // Start at the given base font size
+  setEl.style.fontSize = baseFontSize + 'pt';
+
+  // Force layout
+  labelEl.offsetHeight;
+
+  // Detect overflow on the set-content element
+  var safety=0, maxH=labelEl.clientHeight;
+  while(safety<30){
+    var sh=setEl.scrollHeight, ch=setEl.clientHeight;
+    if(sh <= ch + 1) break;   // fits within 1px tolerance
+    var cur=parseFloat(setEl.style.fontSize)||baseFontSize;
+    if(cur <= 3.5) break;
+    setEl.style.fontSize = (cur - 0.3) + 'pt';
+    safety++;
+  }
+
+  // Global overflow check (whole inner vs label)
+  var inner=labelEl.querySelector('.label-inner');
+  var safety2=0;
+  while(inner.scrollHeight > maxH + 1 && safety2<20){
+    var cur=parseFloat(setEl.style.fontSize)||baseFontSize;
+    if(cur <= 3) break;
+    setEl.style.fontSize = (cur - 0.2) + 'pt';
+    safety2++;
+  }
+}
+
+// ═══════ LABEL LIST ═══════
+function getAllLabels(){
+  var labels=[];
+  if(S.mode==='single'){
+    labels.push({fnsku:S.single.fnsku,setContent:S.single.setContent,fontSize:S.single.fontSize,density:S.single.density,barcodeType:S.single.barcodeType,fnskuFont:S.single.fnskuFont,contentFont:S.single.contentFont,offset:S.single.offset});
+  }else{
+    for(var j=0;j<S.batch.rows.length;j++){
+      labels.push({fnsku:S.batch.rows[j].fnsku,setContent:S.batch.rows[j].setContent,fontSize:S.batch.fontSize,density:S.batch.density,barcodeType:S.batch.barcodeType,fnskuFont:S.batch.fnskuFont,contentFont:S.batch.contentFont,offset:S.batch.offset});
+    }
+  }
+  return labels;
+}
+
+// ═══════ UPDATE PREVIEW ═══════
+function updatePreview(){
+  var labels=getAllLabels();
+  var total=labels.length;
+
+  if(total===0){ S.labelIndex=0; }
+  else if(S.labelIndex>=total) S.labelIndex=total-1;
+  else if(S.labelIndex<0) S.labelIndex=0;
+
+  labelCount.textContent=total+' 张标签';
+  pageIdx.textContent=total? (S.labelIndex+1)+' / '+total : '0 / 0';
+  prevBtn.disabled=(S.labelIndex<=0);
+  nextBtn.disabled=(S.labelIndex>=total-1);
+
+  if(total===0){
+    barcodeWrap.innerHTML='';
+    fnskuText.textContent='[无标签]';
+    setText.textContent='';
+    return;
+  }
+
+  var lbl=labels[S.labelIndex];
+
+  // Rebuild label preview in-place
+  labelInner.innerHTML='';
+
+  var bw=document.createElement('div');bw.className='label-barcode-wrap';
+  labelInner.appendChild(bw);
+
+  var ft=document.createElement('div');ft.className='label-fnsku';
+  ft.textContent=lbl.fnsku||'—';
+  ft.style.fontSize=(lbl.fontSize-1.5)+'pt';
+  ft.style.fontFamily=lbl.fnskuFont||"'OCR-B','OCRB',monospace";
+  labelInner.appendChild(ft);
+
+  if(lbl.setContent){
+    var sc=document.createElement('div');sc.className='label-set';
+    sc.textContent=lbl.setContent;
+    sc.style.fontSize=lbl.fontSize+'pt';
+    sc.style.fontFamily=lbl.contentFont||"Arial,'Helvetica',sans-serif";
+    labelInner.appendChild(sc);
+  }
+
+  labelInner.style.paddingTop = (5 + lbl.offset) + 'mm';
+
+  // Render barcode into the wrap element
+  renderBarcode(bw, lbl.fnsku, lbl.density, lbl.barcodeType);
+
+  // Adaptive scaling after layout
+  labelPreview.offsetHeight;
+  setTimeout(function(){
+    applyAdaptiveScaling(labelPreview, lbl.fontSize);
+  }, 30);
+}
+
+// ═══════ SYNC STATE FROM FORM ═══════
+function syncSingle(){
+  S.single.fnsku=sFnsku.value.trim();
+  S.single.setContent=sSet.value.trim();
+  S.single.fontSize=parseFloat(sFontN.value)||9;
+  S.single.density=sDensity.value;
+  S.single.barcodeType=sBarcodeType.value;
+  S.single.fnskuFont=sFnskuFont.value;
+  S.single.contentFont=sContentFont.value;
+  S.single.offset=parseFloat(sOffN.value)||0;
+}
+function syncBatch(){
+  // Parse "FNSKU + 套装内容" lines
+  var lines=bData.value.split('\n').filter(function(l){return l.trim();});
+  var rows=[];
+  lines.forEach(function(line){
+    var idx=line.lastIndexOf(' + ');  // " + " with spaces — avoids false match on FNSKU containing +
+    if(idx===-1){ rows.push({fnsku:line.trim(), setContent:''}); }
+    else{ rows.push({fnsku:line.substring(0,idx).trim(), setContent:line.substring(idx+3).trim()}); }
+  });
+  S.batch.rows=rows;
+  batchCount.textContent='已输入 '+rows.length+' 条数据';
+  S.batch.fontSize=parseFloat(bFontN.value)||9;
+  S.batch.density=bDensity.value;
+  S.batch.barcodeType=bBarcodeType.value;
+  S.batch.fnskuFont=bFnskuFont.value;
+  S.batch.contentFont=bContentFont.value;
+  S.batch.offset=parseFloat(bOffN.value)||0;
+  renderBatchTable();
+}
+
+function renderBatchTable(){
+  batchTbody.innerHTML='';
+  if(!S.batch.rows.length){ return; }
+  S.batch.rows.forEach(function(row,i){
+    var tr=document.createElement('tr');
+    tr.innerHTML=
+      '<td style="padding:4px 6px;border-bottom:1px solid #eaeded">'+
+        '<input class="batch-cell-input batch-fnsku" value="'+escapeHtml(row.fnsku)+'" data-idx="'+i+'">'+
+      '</td>'+
+      '<td style="padding:4px 6px;border-bottom:1px solid #eaeded">'+
+        '<input class="batch-cell-input batch-set" value="'+escapeHtml(row.setContent)+'" data-idx="'+i+'">'+
+      '</td>'+
+      '<td style="padding:4px 6px;border-bottom:1px solid #eaeded;text-align:center">'+
+        '<button class="batch-del-btn" data-idx="'+i+'" title="删除此行">×</button>'+
+      '</td>';
+    batchTbody.appendChild(tr);
+  });
+
+  // Bind cell edit events
+  batchTbody.querySelectorAll('.batch-fnsku').forEach(function(inp){
+    inp.addEventListener('input',function(){
+      var idx=parseInt(this.dataset.idx);
+      if(S.batch.rows[idx]){ S.batch.rows[idx].fnsku=this.value; }
+      rebuildBatchTextarea(); updatePreview();
+    });
+  });
+  batchTbody.querySelectorAll('.batch-set').forEach(function(inp){
+    inp.addEventListener('input',function(){
+      var idx=parseInt(this.dataset.idx);
+      if(S.batch.rows[idx]){ S.batch.rows[idx].setContent=this.value; }
+      rebuildBatchTextarea(); updatePreview();
+    });
+  });
+  batchTbody.querySelectorAll('.batch-del-btn').forEach(function(btn){
+    btn.addEventListener('click',function(){
+      var idx=parseInt(this.dataset.idx);
+      S.batch.rows.splice(idx,1);
+      rebuildBatchTextarea();
+      syncBatch();
+      updatePreview();
+    });
+  });
+}
+
+// Rebuild textarea from rows (for DDL export / sync)
+function rebuildBatchTextarea(){
+  bData.value=S.batch.rows.map(function(r){return r.fnsku+(r.setContent?' + '+r.setContent:'');}).join('\n');
+}
+
+// ═══════ MODE SWITCH ═══════
+function setMode(m){
+  S.mode=m;
+  var btns=tabGroup.querySelectorAll('.tab-btn');
+  for(var i=0;i<btns.length;i++){btns[i].classList.toggle('on',btns[i].dataset.mode===m);}
+  if(m==='single'){
+    formS.classList.remove('hidden');formB.classList.add('hidden');
+    syncSingle();
+  }else{
+    formS.classList.add('hidden');formB.classList.remove('hidden');
+    syncBatch();
+  }
+  S.labelIndex=0;
+  updatePreview();
+}
+
+// ═══════ EVENT HANDLERS ═══════
+function onSingleChange(){ syncSingle();S.labelIndex=0;updatePreview(); }
+function onBatchChange(){ syncBatch();S.labelIndex=0;updatePreview(); }
+
+// Range ↔ number sync helpers
+function bindRangeNum(rangeId,numId,onChange){
+  var r=$(rangeId),n=$(numId);
+  r.addEventListener('input',function(){n.value=r.value;onChange();});
+  n.addEventListener('input',function(){r.value=n.value;onChange();});
+}
+
+// ═══════ PRINT ═══════
+function doPrint(){
+  if(S.mode==='single') syncSingle(); else syncBatch();
+  var labels=getAllLabels();
+  if(!labels.length){alert('没有可打印的标签');return;}
+  printArea.innerHTML='';
+  var els=[];
+  labels.forEach(function(lbl){
+    var le=makeLabel(lbl.fnsku,lbl.setContent,lbl.fontSize,lbl.offset,lbl.fnskuFont,lbl.contentFont);
+    printArea.appendChild(le);
+    els.push({el:le,fnsku:lbl.fnsku,fontSize:lbl.fontSize,density:lbl.density,barcodeType:lbl.barcodeType,bw:le._barcodeWrap});
+  });
+  els.forEach(function(item){renderBarcode(item.bw,item.fnsku,item.density,item.barcodeType);});
+  printArea.offsetHeight;
+  setTimeout(function(){
+    els.forEach(function(item){applyAdaptiveScaling(item.el,item.fontSize);});
+    setTimeout(function(){window.print();},200);
+  },50);
+}
+
+// ═══════ EXPORT DDL (DLabel XML — one file per label) ═══════
+function doExportDDL(){
+  if(S.mode==='single') syncSingle(); else syncBatch();
+  var labels=getAllLabels();
+  if(!labels.length){alert('没有数据可导出');return;}
+
+  function esc(str){ return (str||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+
+  function buildDrawObjBarcode(fnsku, barcodeType, density){
+    // Map JsBarcode format → DLabel barcodetype
+    var dlType={'CODE128':'CODE_128','CODE128A':'CODE_128','CODE128B':'CODE_128','CODE128C':'CODE_128','EAN128':'EAN_128_UCC','CODE39':'CODE_39','CODE93':'CODE_93','EAN13':'EAN_13','EAN13+2':'EAN_13','EAN13+5':'EAN_13','EAN8':'EAN_8','EAN8+2':'EAN_8','EAN8+5':'EAN_8','UPCE':'UPC_E','UPCE+2':'UPC_E','UPCE+5':'UPC_E','UPCA':'UPC_A','UPCA+2':'UPC_A','UPCA+5':'UPC_A','ITF14':'ITF14','ITF':'I25','codabar':'CODABAR','CODE25':'CODE_25','GS1RSS':'GS1_RSS14'};
+    var bcType=dlType[barcodeType]||'CODE_128';
+    // Code 128 all-B: modules ≈ fnsku.length*11 + 35
+    var modules=fnsku.length*11+35;
+    var dens=parseFloat(density)||0.25;
+    var bw=modules*dens;  // actual width at selected density — never auto-reduce
+    // Position centered with min 3mm margins; if bw>54 it overflows (user's choice)
+    var left=Math.max(3,(60-bw)/2);
+    var dlDens=density;  // use exact dropdown value: 0.13 0.25 0.38 ...
+    return '<drawobj fontsize="9" fontstrikeout="false" maskcontent="" ucc="false" dateformat="0" currentdata="1" datasource="0" second="0" year="0" memory="0" bearerbar="1" fontunderline="false" quietzone="10" fontfamily="Arial" subtype="" l="'+left.toFixed(2)+'" zvalue="1" month="0" hidelanding="false" addbarcode="false" w="'+bw.toFixed(2)+'" repeat="1" addorsub="0" characterset="0" fontbold="false" textoffset="0.00" itemtype="7" maskcharacter="" rotate="0" timeformat="0" fontitalic="false" thickness="5" t="8" density="'+dlDens+'" h="14" barcodetype="'+bcType+'" interval="1" checkcode="1" alignment="1" day="0" textposition="0" lock="false" hour="0" addtype="0" minute="0">\n'+
+      '<textlist>\n'+
+      '<text dateformat="0" repeat="1" year="0" minute="0" interval="1" hour="0" timeformat="0" second="0" month="0" promptindex="0" value="'+esc(fnsku)+'" sharefieldname="" datasource="0" currentdata="1" promptname="" day="0" memory="0" keyinput="0" addorsub="0"/>\n'+
+      '</textlist>\n</drawobj>';
+  }
+
+  function buildDrawObjText(text, top, fontSize){
+    return '<drawobj dateformat="0" rotate="0" repeat="1" zvalue="2" year="0" minute="0" h="5" linespacing="0" interval="1" lock="false" w="50" hour="0" itemtype="5" timeformat="0" fontsize="'+fontSize+'" second="0" hormirror="false" stretch="100" month="0" fontstrikeout="false" fontunderline="false" datasource="0" startposition="0" fontitalic="false" blackground="false" currentdata="1" day="0" fontbold="false" alignment="1" fontletterspacing="0" t="'+top.toFixed(2)+'" fontfamily="Calibri" textlength="0" memory="0" addorsub="0" l="5" ellipse="false">\n'+
+      '<textlist>\n'+
+      '<text dateformat="0" repeat="1" year="0" minute="0" interval="1" hour="0" timeformat="0" second="0" month="0" promptindex="0" value="'+esc(text)+'" sharefieldname="" datasource="0" currentdata="1" promptname="" day="0" memory="0" keyinput="0" addorsub="0"/>\n'+
+      '</textlist>\n</drawobj>';
+  }
+
+  function buildOneDdl(lbl){
+    var xml='<?xml version="1.0" encoding="UTF-8" standalone="yes" ?>\n';
+    xml+='<DLabel previewimage="" version="3.2.5" source="pc">\n';
+    xml+=' <paper shapeindex="1" excelurl="" rotate="0" moreselect="true" printerdpi="203" zoomfactor="4.6566128730773926" excelpath="" h="40" w="60" excelid="" colspacing="2" background="" datasource="" horoffset="0" bgurl="" colcount="1" excelhash="" bgcolor="#ffffff" databasefile="" veroffset="0">\n';
+    xml+='  <labelobjects>\n';
+    // Barcode — textposition="0" already shows FNSKU below bars, no separate FNSKU text needed
+    xml+='   '+buildDrawObjBarcode(lbl.fnsku||'', lbl.barcodeType||'CODE128', lbl.density||'0.25')+'\n';
+    // Set content below barcode (barcode: t=8 h=14 → bottom=22, set content at t=24)
+    if(lbl.setContent) xml+='   '+buildDrawObjText(lbl.setContent, 24, '9')+'\n';
+    xml+='  </labelobjects>\n';
+    xml+='  <sharedfields>\n   <fieldlist/>\n  </sharedfields>\n';
+    xml+=' </paper>\n';
+    xml+='</DLabel>';
+    return xml;
+  }
+
+  // Bundle all .ddl files into a ZIP — extract to get a folder
+  var zip=new JSZip();
+  labels.forEach(function(lbl){
+    var xml=buildOneDdl(lbl);
+    var fname=(lbl.fnsku||'label')+'.ddl';
+    zip.file(fname, xml);
+  });
+  var now=new Date();
+  var pad=function(n){return (n<10?'0':'')+n;};
+  var ts=now.getFullYear()+pad(now.getMonth()+1)+pad(now.getDate())+'_'+pad(now.getHours())+pad(now.getMinutes())+pad(now.getSeconds());
+  zip.generateAsync({type:'blob',compression:'DEFLATE'}).then(function(blob){
+    var url=URL.createObjectURL(blob);
+    var a=document.createElement('a');
+    a.setAttribute('href',url);
+    a.setAttribute('download','0标签_'+ts+'.zip');
+    a.style.display='none';
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(function(){document.body.removeChild(a);URL.revokeObjectURL(url);},500);
+  }).catch(function(e){console.error(e);alert('ZIP生成失败: '+e.message);});
+}
+
+// ═══════ RESTORE DDL ═══════
+function restoreDDL(file){
+  var reader=new FileReader();
+  reader.onload=function(e){
+    try{
+      var data=JSON.parse(e.target.result);
+      if(!data.labels||!Array.isArray(data.labels)||!data.labels.length){
+        alert('无效的 DDL 文件');return;
+      }
+      var first=data.labels[0];
+      if(data.mode==='batch'||data.labels.length>1){
+        setMode('batch');
+        var lines=data.labels.map(function(l){return (l.fnsku||'')+(l.setContent?' + '+l.setContent:'');});
+        bData.value=lines.join('\n');
+        bFontN.value=first.fontSize||9;bFontR.value=first.fontSize||9;
+        bDensity.value=first.density||'0.38';bBarcodeType.value=first.barcodeType||'CODE128';
+        bFnskuFont.value=first.fnskuFont||"'OCR-B','OCRB',monospace";bContentFont.value=first.contentFont||"Arial,'Helvetica',sans-serif";
+        bOffN.value=first.offset||0;bOffR.value=first.offset||0;
+        syncBatch();
+      }else{
+        setMode('single');
+        sFnsku.value=first.fnsku||'';
+        sSet.value=first.setContent||'';
+        sFontN.value=first.fontSize||9;sFontR.value=first.fontSize||9;
+        sDensity.value=first.density||'0.38';sBarcodeType.value=first.barcodeType||'CODE128';
+        sFnskuFont.value=first.fnskuFont||"'OCR-B','OCRB',monospace";sContentFont.value=first.contentFont||"Arial,'Helvetica',sans-serif";
+        sOffN.value=first.offset||0;sOffR.value=first.offset||0;
+        syncSingle();
+      }
+      updatePreview();
+      alert('已恢复 '+data.labels.length+' 张标签');
+    }catch(err){alert('文件解析失败: '+err.message);}
+  };
+  reader.readAsText(file);
+}
+
+// ═══════ RESET ═══════
+function doReset(){
+  if(S.mode==='single'){
+    sFnsku.value='';sSet.value='';sFontN.value=9;sFontR.value=9;sDensity.value='0.38';sBarcodeType.value='CODE128';
+    sFnskuFont.value="'OCR-B','OCRB',monospace";sContentFont.value="Arial,'Helvetica',sans-serif";
+    sOffN.value=0;sOffR.value=0;syncSingle();
+  }else{
+    bData.value='';bFontN.value=9;bFontR.value=9;bDensity.value='0.38';bBarcodeType.value='CODE128';
+    bFnskuFont.value="'OCR-B','OCRB',monospace";bContentFont.value="Arial,'Helvetica',sans-serif";
+    bOffN.value=0;bOffR.value=0;syncBatch();
+  }
+  S.labelIndex=0;updatePreview();
+}
+
+// ═══════ NAVIGATION ═══════
+function prevLabel(){if(S.labelIndex>0){S.labelIndex--;updatePreview();}}
+function nextLabel(){var total=getAllLabels().length;if(S.labelIndex<total-1){S.labelIndex++;updatePreview();}}
+
+// ═══════ INIT ═══════
+function init(){
+  // Tab clicks
+  tabGroup.querySelectorAll('.tab-btn').forEach(function(btn){
+    btn.addEventListener('click',function(){setMode(this.dataset.mode);});
+  });
+
+  // Single form changes
+  [sFnsku,sSet,sDensity,sBarcodeType,sFnskuFont,sContentFont].forEach(function(el){
+    el.addEventListener('input',onSingleChange);
+    el.addEventListener('change',onSingleChange);
+  });
+  bindRangeNum('sFontSizeR','sFontSizeN',onSingleChange);
+  bindRangeNum('sOffsetR','sOffsetN',onSingleChange);
+
+  // Batch form changes
+  bData.addEventListener('input',onBatchChange);
+  [bDensity,bBarcodeType,bFnskuFont,bContentFont].forEach(function(el){
+    el.addEventListener('input',onBatchChange);
+    el.addEventListener('change',onBatchChange);
+  });
+  bindRangeNum('bFontSizeR','bFontSizeN',onBatchChange);
+  bindRangeNum('bOffsetR','bOffsetN',onBatchChange);
+
+  // Buttons
+  printBtn.addEventListener('click',doPrint);
+  ddlBtn.addEventListener('click',doExportDDL);
+  resetBtn.addEventListener('click',doReset);
+  restoreBtn.addEventListener('click',function(){fileInput.click();});
+  fileInput.addEventListener('change',function(e){
+    if(e.target.files.length>0){restoreDDL(e.target.files[0]);}
+    this.value='';
+  });
+
+  // Navigation
+  prevBtn.addEventListener('click',prevLabel);
+  nextBtn.addEventListener('click',nextLabel);
+
+  // Keyboard: Ctrl+← → to navigate
+  document.addEventListener('keydown',function(e){
+    if(e.key==='ArrowLeft'&&(e.ctrlKey||e.metaKey)){e.preventDefault();prevLabel();}
+    if(e.key==='ArrowRight'&&(e.ctrlKey||e.metaKey)){e.preventDefault();nextLabel();}
+  });
+
+  // Init
+  setMode('single');
+}
+
+document.addEventListener('DOMContentLoaded',init);
+})();
+</script>
+</body>
+</html>
